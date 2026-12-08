@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Control d'accés</title>
+  <title>Control de lliurament de claus</title>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -61,7 +61,7 @@
 <body>
   <h2>Control de lliurament de claus</h2>
   <button id="btnIniciar" onclick="iniciarNFC()">Activar Lector</button>
-  <div id="estado">Premeu el botó blau i apropeu una targeta.</div>
+  <div id="estado">Premeu el botó blau i apropeu una targeta o etiqueta.</div>
 
   <script>
     const DOMINIO = "docs." + "google.com" + "/forms/d/e/";
@@ -69,8 +69,8 @@
     const FORM_URL = "https://" + DOMINIO + FORM_ID + "/formResponse";
     const ENTRY_ID = "entry.723192213";
 
-    const TIEMPO_RETORNO_MS = 1500; // Tiempo visible del mensaje antes de volver a listo
-    const COOLDOWN_LECTURA_MS = 1200; // Evita leer la misma tarjeta dos veces seguidas
+    const TIEMPO_RETORNO_MS = 1500; // Temps visible del missatge abans de tornar a llest
+    const COOLDOWN_LECTURA_MS = 1200; // Evita llegir la mateixa targeta dues vegades seguides
 
     let audioCtx = null;
     let procesando = false;
@@ -140,7 +140,7 @@
 
     function mostrarPantallaInicialListo() {
       const estado = document.getElementById("estado");
-      estado.innerHTML = '🟢 <b>Lector actiu i llest.</b><span class="subtexto">Acosta la següent targeta...</span>';
+      estado.innerHTML = '🟢 <b>Lector actiu i llest.</b><span class="subtexto">Acosta la següent targeta o etiqueta...</span>';
     }
 
     function programarRetornoPantallaInicial(delayMs = TIEMPO_RETORNO_MS) {
@@ -149,6 +149,21 @@
         procesando = false;
         mostrarPantallaInicialListo();
       }, delayMs);
+    }
+
+    // Llig el registre de text NDEF si l'etiqueta en té; si no, torna null
+    function extraerTextoNDEF(message) {
+      if (!message || !message.records || message.records.length === 0) {
+        return null;
+      }
+      for (const record of message.records) {
+        if (record.recordType === "text") {
+          const textDecoder = new TextDecoder(record.encoding || "utf-8");
+          const texto = textDecoder.decode(record.data).trim();
+          if (texto) return texto;
+        }
+      }
+      return null;
     }
 
     async function iniciarNFC() {
@@ -178,11 +193,17 @@
           ultimaLecturaTimestamp = ahora;
           if (timerRetorno) clearTimeout(timerRetorno);
 
-          const uid = event.serialNumber || "SIN_UID";
-          estado.innerHTML = `⏳ Registrant targeta: <b>${uid}</b>...`;
+          // 1. Primer busca el text NDEF gravat a l'etiqueta
+          const textoNDEF = extraerTextoNDEF(event.message);
+          
+          // 2. Si no té text NDEF (targeta d'autobús), usa el UID de fàbrica
+          const identificador = textoNDEF ? textoNDEF : (event.serialNumber || "SIN_UID");
+          const tipus = textoNDEF ? "Etiqueta" : "Targeta";
+
+          estado.innerHTML = `⏳ Registrant ${tipus.toLowerCase()}: <b>${identificador}</b>...`;
 
           const datosFormulario = new URLSearchParams();
-          datosFormulario.append(ENTRY_ID, uid);
+          datosFormulario.append(ENTRY_ID, identificador);
 
           try {
             await fetch(FORM_URL, {
@@ -197,13 +218,13 @@
             reproducirPitido("ok");
             if (navigator.vibrate) navigator.vibrate(140);
 
-            estado.innerHTML = `<span class="ok">✅ Registrat!</span><br><br>Codi targeta: <b>${uid}</b><span class="subtexto">Tornant a pantalla de lectura...</span>`;
+            estado.innerHTML = `<span class="ok">✅ Registrat!</span><br><br>Codi (${tipus}): <b>${identificador}</b><span class="subtexto">Tornant a pantalla de lectura...</span>`;
             programarRetornoPantallaInicial(TIEMPO_RETORNO_MS);
           } catch (err) {
             reproducirPitido("error");
             if (navigator.vibrate) navigator.vibrate([100, 70, 100]);
 
-            estado.innerHTML = `<span class="error">❌ Error de xarxa en enviar ${uid}</span><span class="subtexto">Tornant a pantalla de lectura...</span>`;
+            estado.innerHTML = `<span class="error">❌ Error de xarxa en enviar ${identificador}</span><span class="subtexto">Tornant a pantalla de lectura...</span>`;
             programarRetornoPantallaInicial(2000);
           }
         };
