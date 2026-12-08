@@ -1,11 +1,76 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control d'accés</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      text-align: center;
+      padding: 30px 15px;
+      background: #f4f6f8;
+      color: #202124;
+      margin: 0;
+    }
+    h2 {
+      margin-bottom: 20px;
+    }
+    button {
+      font-size: 20px;
+      padding: 18px 30px;
+      background: #1a73e8;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+      max-width: 350px;
+      box-shadow: 0 2px 6px rgba(26, 115, 232, 0.3);
+    }
+    button:active {
+      background: #1557b0;
+    }
+    #estado {
+      margin: 25px auto 0;
+      max-width: 420px;
+      font-size: 18px;
+      line-height: 1.45;
+      padding: 22px;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .ok {
+      color: #0f9d58;
+      font-weight: bold;
+      font-size: 20px;
+    }
+    .error {
+      color: #d93025;
+      font-weight: bold;
+    }
+    .subtexto {
+      display: block;
+      margin-top: 8px;
+      color: #5f6368;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Control d'accés</h2>
+  <button id="btnIniciar" onclick="iniciarNFC()">Activar Lector</button>
+  <div id="estado">Premeu el botó blau i apropeu una targeta.</div>
+
   <script>
     const DOMINIO = "docs." + "google.com" + "/forms/d/e/";
     const FORM_ID = "1FAIpQLSfFy2M_MjantWSFe5WS586cOTFX0GeAN9akRTt1UVcsMP5FxQ";
     const FORM_URL = "https://" + DOMINIO + FORM_ID + "/formResponse";
     const ENTRY_ID = "entry.723192213";
 
-    const TIEMPO_RETORNO_MS = 1500;
-    const COOLDOWN_LECTURA_MS = 1200;
+    const TIEMPO_RETORNO_MS = 1500; // Tiempo visible del mensaje antes de volver a listo
+    const COOLDOWN_LECTURA_MS = 1200; // Evita leer la misma tarjeta dos veces seguidas
 
     let audioCtx = null;
     let procesando = false;
@@ -116,15 +181,23 @@
           const uid = event.serialNumber || "SIN_UID";
           estado.innerHTML = `⏳ Registrant targeta: <b>${uid}</b>...`;
 
-          const urlEnvio = `${FORM_URL}?usp=pp_url&${ENTRY_ID}=${encodeURIComponent(uid)}&submit=Submit`;
+          const datosFormulario = new URLSearchParams();
+          datosFormulario.append(ENTRY_ID, uid);
 
           try {
-            await fetch(urlEnvio, { mode: "no-cors" });
+            await fetch(FORM_URL, {
+              method: "POST",
+              mode: "no-cors",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+              },
+              body: datosFormulario.toString()
+            });
 
             reproducirPitido("ok");
             if (navigator.vibrate) navigator.vibrate(140);
 
-            estado.innerHTML = `<span class="ok">✅ ¡Registrat!</span><br><br>Codi targeta: <b>${uid}</b><span class="subtexto">Tornant a pantalla de lectura...</span>`;
+            estado.innerHTML = `<span class="ok">✅ Registrat!</span><br><br>Codi targeta: <b>${uid}</b><span class="subtexto">Tornant a pantalla de lectura...</span>`;
             programarRetornoPantallaInicial(TIEMPO_RETORNO_MS);
           } catch (err) {
             reproducirPitido("error");
@@ -146,3 +219,5 @@
       }
     }
   </script>
+</body>
+</html>
